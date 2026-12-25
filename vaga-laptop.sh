@@ -98,6 +98,22 @@ if [ "$MODE" = fix ]; then
     printf '[Seat:*]\nuser-session=cinnamon\n' > /etc/lightdm/lightdm.conf.d/90-vaga-xorg.conf
   fi
 
+  step "Вхід без пароля"
+  # Після увімкнення ноутбук сам входить у робочий стіл (без екрана входу) — щоб AnyDesk і «Вага» були готові.
+  # Пароль користувача лишається: він потрібен для sudo (встановлення, оновлення системи).
+  if [ -n "$USER_NAME" ] && [ -d /etc/lightdm ]; then
+    install -d /etc/lightdm/lightdm.conf.d
+    printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$USER_NAME" \
+      > /etc/lightdm/lightdm.conf.d/91-vaga-autologin.conf
+    getent group autologin >/dev/null || groupadd -r autologin
+    usermod -aG autologin "$USER_NAME"
+    ok "вхід без пароля для $USER_NAME (після перезавантаження)"
+  elif [ -n "$USER_NAME" ] && [ -f /etc/gdm3/custom.conf ]; then
+    sed -i '/^AutomaticLogin/d' /etc/gdm3/custom.conf
+    sed -i "s/^\[daemon\]/[daemon]\nAutomaticLoginEnable=true\nAutomaticLogin=$USER_NAME/" /etc/gdm3/custom.conf
+    ok "вхід без пароля для $USER_NAME (після перезавантаження)"
+  fi
+
   step "Екран не гасне, не блокується, ноутбук не засинає"
   install -d /etc/dconf/profile /etc/dconf/db/local.d
   [ -f /etc/dconf/profile/user ] || printf 'user-db:user\n' > /etc/dconf/profile/user
@@ -197,6 +213,11 @@ if [ -n "$USER_NAME" ]; then
     *) info "тип сеансу не визначено (${T:-немає входу})" ;;
   esac
 fi
+
+step "Вхід без пароля"
+AUTO=$(sed -n 's/^autologin-user=//p' /etc/lightdm/lightdm.conf.d/91-vaga-autologin.conf 2>/dev/null)
+[ -z "$AUTO" ] && AUTO=$(sed -n 's/^AutomaticLogin=//p' /etc/gdm3/custom.conf 2>/dev/null)
+if [ -n "$AUTO" ]; then ok "після увімкнення входить сам ($AUTO), пароль не потрібен"; else bad "після увімкнення просить пароль"; fi
 
 step "Не засинає й не гасне"
 for t in sleep suspend hibernate hybrid-sleep; do
